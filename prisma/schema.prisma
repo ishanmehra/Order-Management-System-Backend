@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUYER
+  SUPPLIER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  APPROVED
+  FULFILLED
+  CANCELLED
+}
+
+enum UnitOfMeasure {
+  KG
+  GM
+  LT
+  ML
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  products        Product[]         // Products created by supplier
+  orders          Order[]           // Orders placed by buyer
+  statusChanges   OrderStatusHistory[] // Orders status changes made by user
+}
+
+model Product {
+  id              Int           @id @default(autoincrement())
+  supplierId      Int
+  name            String
+  description     String?
+  pricePerUnit    Float
+  unitOfMeasure   UnitOfMeasure
+  conversionFactor Float        // For unit conversion (e.g., 1000 for kg to g)
+  stockQuantity   Float
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  supplier        User          @relation(fields: [supplierId], references: [id])
+  orderItems      OrderItem[]
+
+  @@index([supplierId])
+}
+
+model Order {
+  id        Int          @id @default(autoincrement())
+  buyerId   Int
+  status    OrderStatus  @default(PENDING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  // Relations
+  buyer           User               @relation(fields: [buyerId], references: [id])
+  orderItems      OrderItem[]
+  statusHistory   OrderStatusHistory[]
+
+  @@index([buyerId])
+  @@index([status])
+}
+
+model OrderItem {
+  id                    Int           @id @default(autoincrement())
+  orderId              Int
+  productId            Int
+  quantity             Float
+  unitOfMeasure        UnitOfMeasure
+  conversionFactor     Float         // Snapshot of conversion factor at order time
+  priceSnapshotAtOrder Float
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  // Relations
+  order               Order         @relation(fields: [orderId], references: [id])
+  product             Product       @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderStatusHistory {
+  id              Int         @id @default(autoincrement())
+  orderId         Int
+  prevStatus      OrderStatus
+  newStatus       OrderStatus
+  changedByUserId Int
+  createdAt       DateTime    @default(now())
+
+  // Relations
+  order           Order       @relation(fields: [orderId], references: [id])
+  changedByUser   User        @relation(fields: [changedByUserId], references: [id])
+
+  @@index([orderId])
+  @@index([changedByUserId])
+}
